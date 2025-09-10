@@ -31,7 +31,23 @@ export const validateSalonSetup = [
 // Staff
 export const validateStaffSetup = [
   body('contactNumber').isString().notEmpty(),
-  body('skills').isArray(),
+  // Accept skills either as an actual array or as a JSON string (from multipart/form-data)
+  body('skills')
+    .customSanitizer((value) => {
+      if (!value) return value;
+      if (Array.isArray(value)) return value;
+      if (typeof value === 'string') {
+        try {
+          const parsed = JSON.parse(value);
+          return Array.isArray(parsed) ? parsed : value;
+        } catch (e) {
+          // not JSON, return original value (will fail isArray below)
+          return value;
+        }
+      }
+      return value;
+    })
+    .isArray().withMessage('Skills must be an array'),
   handleValidation
 ];
 

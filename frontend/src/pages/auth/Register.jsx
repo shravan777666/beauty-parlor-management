@@ -55,7 +55,13 @@ const Register = () => {
     try {
       const response = await register(formData);
       toast.success('Registration successful! Welcome to Auracare!');
-      const redirectPath = getRedirectPath(response.user);
+
+      // Ensure staff are taken to setup flow until completed
+      const user = response?.user;
+      const redirectPath = user?.type === 'staff'
+        ? (user?.setupCompleted ? '/staff/dashboard' : '/staff/setup')
+        : getRedirectPath(user);
+
       navigate(redirectPath, { replace: true });
     } catch (error) {
       console.error('Registration error:', error);

@@ -1,5 +1,6 @@
 import { authenticateToken } from './auth.js';
 import User from '../models/User.js';
+import Staff from '../models/Staff.js';
 
 // Auth and role guards
 export const requireAuth = (req, res, next) => {
@@ -17,21 +18,32 @@ export const requireCustomer = (req, res, next) => {
 };
 
 export const requireStaff = (req, res, next) => {
-  authenticateToken(req, res, (err) => {
+  authenticateToken(req, res, async (err) => {
     if (err) return next(err);
-    if (req.user.type !== 'staff') {
-      return res.status(403).json({ success: false, message: 'Staff access required' });
+    try {
+      const user = await User.findById(req.user.id);
+      if (!user || user.type !== 'staff') {
+        return res.status(403).json({ success: false, message: 'Staff access required' });
+      }
+      // Attach authenticated user; controllers may fetch or create Staff as needed
+      req.currentUser = user;
+      next();
+    } catch (error) {
+      return res.status(500).json({ success: false, message: 'Error verifying staff access' });
     }
-    next();
   });
 };
 
 export const requireStaffSetup = async (req, res, next) => {
   try {
     const user = await User.findById(req.user.id);
-    if (!user || !user.setupCompleted) {
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    if (user.type !== 'staff') return res.status(403).json({ success: false, message: 'Staff access required' });
+    if (!user.setupCompleted) {
       return res.status(403).json({ success: false, message: 'Staff setup required' });
     }
+    // attach fresh user record
+    req.currentUser = user;
     next();
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Error checking setup status' });

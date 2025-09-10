@@ -57,12 +57,12 @@ export const AuthProvider = ({ children }) => {
   const register = async (userData) => {
     try {
       const response = await authService.register(userData);
-      const { user, token } = response.data;
+      const { user, token } = response?.data?.data || {};
 
-      localStorage.setItem('auracare_token', token);
-      setUser(user);
+      if (token) localStorage.setItem('auracare_token', token);
+      if (user) setUser(user);
 
-      return response.data; // Return the data object from authService.register
+      return response?.data?.data; // Return normalized data { token, user }
     } catch (error) {
       throw error;
     }

@@ -56,15 +56,27 @@ const allowedOrigins = [
 
 const corsOptions = {
   origin: function (origin, callback) {
-    // Allow requests with no origin (mobile apps, Postman, curl)
-    if (!origin) return callback(null, true);
+    try {
+      // Allow requests with no origin (mobile apps, Postman, curl)
+      if (!origin) return callback(null, true);
 
-    // In development, allow any localhost origin
-    const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\\d+)?$/.test(origin);
-    if (allowedOrigins.includes(origin) || (process.env.NODE_ENV !== 'production' && isLocalhost)) {
-      return callback(null, true);
+      // Direct allowlist match
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+
+      // In development, allow any localhost origin (covers different ports)
+      if (process.env.NODE_ENV !== 'production' && /localhost|127\.0\.0\.1/.test(origin)) {
+        return callback(null, true);
+      }
+
+      // Not allowed - log for debugging and return explicit failure
+      console.warn('Blocked CORS origin:', origin);
+      return callback(new Error('Not allowed by CORS'));
+    } catch (e) {
+      console.error('CORS origin check error:', e);
+      // Fail-open in case of unexpected errors during development
+      if (process.env.NODE_ENV !== 'production') return callback(null, true);
+      return callback(new Error('CORS error'));
     }
-    return callback(new Error('Not allowed by CORS'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],

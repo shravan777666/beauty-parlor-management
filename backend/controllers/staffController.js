@@ -1,4 +1,5 @@
 import Staff from '../models/Staff.js';
+import User from '../models/User.js';
 import Appointment from '../models/Appointment.js';
 import Salon from '../models/Salon.js';
 import jwt from 'jsonwebtoken';
@@ -10,9 +11,16 @@ import {
   asyncHandler 
 } from '../utils/responses.js';
 
-// Helper to sign JWT
-const signToken = (id) => {
-  return jwt.sign({ id, role: 'staff' }, process.env.JWT_SECRET, {
+// Helper to sign JWT. Accepts either a user object or an id.
+const signToken = (userOrId) => {
+  const id = userOrId && userOrId._id ? userOrId._id.toString() : userOrId;
+  // Try to include useful public claims so other middleware can read them
+  const payload = {
+    id,
+    type: 'staff',
+    setupCompleted: userOrId && userOrId.setupCompleted ? !!userOrId.setupCompleted : false,
+  };
+  return jwt.sign(payload, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRE,
   });
 };
@@ -21,29 +29,51 @@ const signToken = (id) => {
 export const register = asyncHandler(async (req, res) => {
   const { name, email, password, confirmPassword } = req.body;
 
+  if (!name || !email || !password || !confirmPassword) {
+    return errorResponse(res, 'Name, email and passwords are required', 400);
+  }
+
   if (password !== confirmPassword) {
     return errorResponse(res, 'Passwords do not match', 400);
   }
 
-  const existingStaff = await Staff.findOne({ email });
-  if (existingStaff) {
+  // Check existing auth user
+  const existingUser = await User.findOne({ email });
+  if (existingUser) {
     return errorResponse(res, 'Email already in use', 400);
   }
 
-  const newStaff = await Staff.create({ name, email, password });
+  // Prevent duplicate staff/profile records
+  const existingStaffProfile = await Staff.findOne({ email });
+  if (existingStaffProfile) {
+    return errorResponse(res, 'A staff profile with this email already exists', 400);
+  }
 
-  const token = signToken(newStaff._id);
+  try {
+    // Create central User for authentication (this hashes password in User pre-save)
+    const user = await User.create({ name, email, password, type: 'staff', setupCompleted: false });
+    console.log('✅ User created successfully:', { id: user._id, email: user.email });
 
-  res.status(201).json({
-    success: true,
-    message: 'Staff registered successfully',
-    token,
-    staff: {
-      id: newStaff._id,
-      name: newStaff.name,
-      email: newStaff.email,
-    },
-  });
+    // Create staff profile linked to user
+    const staffProfile = await Staff.create({ name, email, user: user._id });
+    console.log('✅ Staff profile created successfully:', { id: staffProfile._id, userId: staffProfile.user });
+
+    // Sign a token using the newly created user (pass the user object so payload has required claims)
+    const token = signToken(user);
+
+    const safeUser = {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      type: user.type,
+      setupCompleted: user.setupCompleted,
+    };
+
+    return successResponse(res, { token, user: safeUser }, 'Staff registered successfully', 201);
+  } catch (error) {
+    console.error('❌ Registration error:', error);
+    return errorResponse(res, `Registration failed: ${error.message}`, 500);
+  }
 });
 
 // Update additional staff details
@@ -70,7 +100,9 @@ export const updateDetails = asyncHandler(async (req, res) => {
 
 // Complete staff profile setup
 export const setupProfile = asyncHandler(async (req, res) => {
-  const staffId = req.user.id;
+  const userId = req.user.id;
+  console.log('🔍 SetupProfile - Looking for staff with userId:', userId);
+  
   const {
     contactNumber,
     skills,
@@ -81,31 +113,73 @@ export const setupProfile = asyncHandler(async (req, res) => {
     gender
   } = req.body;
 
-  const staff = await Staff.findById(staffId);
+  // Find staff by user reference (not staff ID)
+  let staff = await Staff.findOne({ user: userId });
+  console.log('📋 SetupProfile - Staff found:', staff ? { id: staff._id, email: staff.email, user: staff.user } : 'NULL');
+
+  // If no staff profile exists (legacy account or data issue), create it on-the-fly
   if (!staff) {
-    return notFoundResponse(res, 'Staff profile');
+    const user = await User.findById(userId).select('name email');
+    if (!user) {
+      return notFoundResponse(res, 'User');
+    }
+    staff = await Staff.create({ name: user.name, email: user.email, user: user._id });
+    console.log('✨ SetupProfile - Created missing staff profile:', { id: staff._id, email: staff.email });
   }
 
+  // If some fields were sent as JSON strings (FormData), try to parse them
+  const parseIfString = (val) => {
+    if (!val) return val;
+    if (typeof val === 'string') {
+      try {
+        return JSON.parse(val);
+      } catch (e) {
+        return val;
+      }
+    }
+    return val;
+  };
+
+  const parsedSkills = parseIfString(skills) || staff.skills;
+  const parsedExperience = parseIfString(experience) || staff.experience;
+  const parsedAvailability = parseIfString(availability) || staff.availability;
+
   // Update staff information
-  staff.contactNumber = contactNumber;
-  staff.skills = skills;
-  staff.experience = experience;
-  staff.availability = availability;
-  staff.specialization = specialization;
-  staff.dateOfBirth = dateOfBirth;
-  staff.gender = gender;
+  staff.contactNumber = contactNumber || staff.contactNumber;
+  staff.skills = Array.isArray(parsedSkills) ? parsedSkills : staff.skills;
+  staff.experience = parsedExperience;
+  staff.availability = parsedAvailability;
+  staff.specialization = specialization || staff.specialization;
+  staff.dateOfBirth = dateOfBirth || staff.dateOfBirth;
+  staff.gender = gender || staff.gender;
   staff.setupCompleted = true;
+
+  // Also update the User record's setupCompleted field
+  const user = await User.findByIdAndUpdate(
+    userId, 
+    { setupCompleted: true }, 
+    { new: true }
+  );
 
   await staff.save();
 
-  return successResponse(res, staff, 'Profile setup completed successfully');
+  return successResponse(res, {
+    staff,
+    user: {
+      id: user._id,
+      setupCompleted: user.setupCompleted
+    }
+  }, 'Profile setup completed successfully');
 });
 
 // Get staff dashboard
 export const getDashboard = asyncHandler(async (req, res) => {
-  const staffId = req.user.id;
+  const userId = req.user.id;
 
-  const staffInfo = await Staff.findById(staffId);
+  const staffInfo = await Staff.findOne({ user: userId });
+  if (!staffInfo) {
+    return notFoundResponse(res, 'Staff profile');
+  }
 
   const [
     totalAppointments,
@@ -114,20 +188,20 @@ export const getDashboard = asyncHandler(async (req, res) => {
     completedAppointments,
     assignedSalon
   ] = await Promise.all([
-    Appointment.countDocuments({ staffId }),
+    Appointment.countDocuments({ staffId: staffInfo._id }),
     Appointment.countDocuments({ 
-      staffId, 
+      staffId: staffInfo._id, 
       appointmentDate: {
         $gte: new Date(new Date().setHours(0, 0, 0, 0)),
         $lt: new Date(new Date().setHours(23, 59, 59, 999))
       }
     }),
     Appointment.countDocuments({ 
-      staffId,
+      staffId: staffInfo._id,
       status: { $in: ['Pending', 'Confirmed'] },
       appointmentDate: { $gte: new Date() }
     }),
-    Appointment.countDocuments({ staffId, status: 'Completed' }),
+    Appointment.countDocuments({ staffId: staffInfo._id, status: 'Completed' }),
     staffInfo.assignedSalon ? Salon.findById(staffInfo.assignedSalon).select('salonName ownerName') : null
   ]);
 
@@ -145,9 +219,9 @@ export const getDashboard = asyncHandler(async (req, res) => {
 
 // Get staff profile
 export const getProfile = asyncHandler(async (req, res) => {
-  const staffId = req.user.id;
+  const userId = req.user.id;
 
-  const staff = await Staff.findById(staffId)
+  const staff = await Staff.findOne({ user: userId })
     .populate('assignedSalon', 'salonName ownerName contactNumber');
 
   if (!staff) {
@@ -159,7 +233,7 @@ export const getProfile = asyncHandler(async (req, res) => {
 
 // Update staff profile
 export const updateProfile = asyncHandler(async (req, res) => {
-  const staffId = req.user.id;
+  const userId = req.user.id;
   const updates = req.body;
 
   // Remove sensitive fields
@@ -168,8 +242,8 @@ export const updateProfile = asyncHandler(async (req, res) => {
   delete updates.assignedSalon;
   delete updates.employmentStatus;
 
-  const staff = await Staff.findByIdAndUpdate(
-    staffId,
+  const staff = await Staff.findOneAndUpdate(
+    { user: userId },
     { ...updates },
     { new: true, runValidators: true }
   );
@@ -183,10 +257,10 @@ export const updateProfile = asyncHandler(async (req, res) => {
 
 // Update availability
 export const updateAvailability = asyncHandler(async (req, res) => {
-  const staffId = req.user.id;
+  const userId = req.user.id;
   const { availability } = req.body;
 
-  const staff = await Staff.findById(staffId);
+  const staff = await Staff.findOne({ user: userId });
   if (!staff) {
     return notFoundResponse(res, 'Staff profile');
   }
@@ -199,12 +273,18 @@ export const updateAvailability = asyncHandler(async (req, res) => {
 
 // Get staff appointments
 export const getAppointments = asyncHandler(async (req, res) => {
-  const staffId = req.user.id;
+  const userId = req.user.id;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const filter = { staffId };
+  // Find staff by user ID
+  const staff = await Staff.findOne({ user: userId });
+  if (!staff) {
+    return notFoundResponse(res, 'Staff profile');
+  }
+
+  const filter = { staffId: staff._id };
 
   if (req.query.status) {
     filter.status = req.query.status;
@@ -241,13 +321,19 @@ export const getAppointments = asyncHandler(async (req, res) => {
 
 // Update appointment status
 export const updateAppointmentStatus = asyncHandler(async (req, res) => {
-  const staffId = req.user.id;
+  const userId = req.user.id;
   const { appointmentId } = req.params;
   const { status, staffNotes } = req.body;
 
+  // Find staff by user ID
+  const staff = await Staff.findOne({ user: userId });
+  if (!staff) {
+    return notFoundResponse(res, 'Staff profile');
+  }
+
   const appointment = await Appointment.findOne({
     _id: appointmentId,
-    staffId: staffId
+    staffId: staff._id
   });
 
   if (!appointment) {
@@ -266,11 +352,17 @@ export const updateAppointmentStatus = asyncHandler(async (req, res) => {
 
 // Get today's schedule
 export const getTodaySchedule = asyncHandler(async (req, res) => {
-  const staffId = req.user.id;
+  const userId = req.user.id;
   const today = new Date();
 
+  // Find staff by user ID
+  const staff = await Staff.findOne({ user: userId });
+  if (!staff) {
+    return notFoundResponse(res, 'Staff profile');
+  }
+
   const appointments = await Appointment.find({
-    staffId,
+    staffId: staff._id,
     appointmentDate: {
       $gte: new Date(today.setHours(0, 0, 0, 0)),
       $lt: new Date(today.setHours(23, 59, 59, 999))
