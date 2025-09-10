@@ -26,8 +26,9 @@ export const AuthProvider = ({ children }) => {
       if (token) {
         // On initial load, fetch user data from the token
         const response = await authService.getCurrentUser();
-        if (response && response.data && response.data.user) {
-          setUser(response.data.user);
+        const currentUser = response?.data?.data?.user;
+        if (currentUser) {
+          setUser(currentUser);
         }
       }
     } catch (error) {
@@ -42,12 +43,12 @@ export const AuthProvider = ({ children }) => {
   const login = async (credentials) => {
     try {
       const response = await authService.login(credentials);
-      const { user, token } = response.data;
+      const { user, token } = response?.data?.data || {};
 
-      localStorage.setItem('auracare_token', token);
-      setUser(user);
+      if (token) localStorage.setItem('auracare_token', token);
+      if (user) setUser(user);
 
-      return response.data; // Return the data object from authService.login
+      return response?.data?.data; // Return normalized data { token, user }
     } catch (error) {
       throw error;
     }
@@ -67,6 +68,14 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Allow components to update user details in context (e.g., after setup)
+  const updateUser = (updated) => {
+    setUser((prev) => {
+      if (typeof updated === 'function') return updated(prev);
+      return { ...prev, ...updated };
+    });
+  };
+
   const logout = () => {
     localStorage.removeItem('auracare_token');
     setUser(null);
@@ -79,6 +88,7 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     checkAuthStatus,
+    updateUser,
   };
 
   return (

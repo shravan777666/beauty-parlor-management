@@ -27,19 +27,43 @@ export const register = asyncHandler(async (req, res) => {
     return errorResponse(res, 'Passwords do not match', 400);
   }
 
+  // Check if user already exists
+  const User = (await import('../models/User.js')).default;
+  const existingUser = await User.findOne({ email });
+  if (existingUser) {
+    return errorResponse(res, 'Email already in use', 400);
+  }
+
   const existingSalon = await Salon.findOne({ email });
   if (existingSalon) {
     return errorResponse(res, 'Email already in use', 400);
   }
 
+  // Create User record first
+  const newUser = await User.create({
+    name,
+    email,
+    password,
+    type: 'salon',
+    setupCompleted: false
+  });
+
+  // Create Salon record
   const newSalon = await Salon.create({ name, email, password });
 
-  const token = signToken(newSalon._id);
+  const token = signToken(newUser._id);
 
   res.status(201).json({
     success: true,
     message: 'Salon registered successfully',
     token,
+    user: {
+      id: newUser._id,
+      name: newUser.name,
+      email: newUser.email,
+      type: newUser.type,
+      setupCompleted: newUser.setupCompleted,
+    },
     salon: {
       id: newSalon._id,
       name: newSalon.name,
@@ -76,7 +100,7 @@ export const updateDetails = asyncHandler(async (req, res) => {
 // Complete salon setup
 export const setupSalon = asyncHandler(async (req, res) => {
   const userId = req.user.id;
-  const {
+  let {
     salonName,
     salonAddress,
     contactNumber,
@@ -85,6 +109,22 @@ export const setupSalon = asyncHandler(async (req, res) => {
     services
   } = req.body;
 
+  // Parse JSON strings coming from multipart/form-data
+  try {
+    if (typeof salonAddress === 'string') {
+      salonAddress = JSON.parse(salonAddress);
+    }
+  } catch (e) {
+    return errorResponse(res, 'Invalid salonAddress format. Must be JSON.', 400);
+  }
+  try {
+    if (typeof businessHours === 'string') {
+      businessHours = JSON.parse(businessHours);
+    }
+  } catch (e) {
+    return errorResponse(res, 'Invalid businessHours format. Must be JSON.', 400);
+  }
+
   // Get user record
   const User = (await import('../models/User.js')).default;
   const user = await User.findById(userId);
@@ -92,7 +132,7 @@ export const setupSalon = asyncHandler(async (req, res) => {
     return notFoundResponse(res, 'Salon user');
   }
 
-  // Find or create salon profile
+  // Find salon profile
   let salon = await Salon.findOne({ email: user.email });
   if (!salon) {
     return errorResponse(res, 'Salon profile not found', 404);
@@ -102,7 +142,7 @@ export const setupSalon = asyncHandler(async (req, res) => {
   salon.salonName = salonName;
   salon.salonAddress = salonAddress;
   salon.contactNumber = contactNumber;
-  salon.businessHours = businessHours;
+  salon.businessHours = businessHours; // { openTime, closeTime, workingDays: [] }
   salon.description = description;
   salon.setupCompleted = true;
 

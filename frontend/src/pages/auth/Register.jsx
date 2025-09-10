@@ -65,7 +65,8 @@ const Register = () => {
   };
 
   const handleGoogleLogin = () => {
-    window.location.href = `${import.meta.env.VITE_API_URL}/auth/google`
+    const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+    window.location.href = `${API_BASE_URL}/auth/google`
   }
 
   return (
