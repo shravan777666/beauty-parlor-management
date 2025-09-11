@@ -20,7 +20,7 @@ import {
 const StaffSetup = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
 
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -226,7 +226,11 @@ const StaffSetup = () => {
       };
 
       const { staffService } = await import('../../services/staff');
-      await staffService.setup(payload);
+      const response = await staffService.setup(payload);
+
+      if (response && response.data && response.data.user) {
+        updateUser(response.data.user);
+      }
 
       toast.success('Professional profile setup completed successfully!');
       navigate('/staff/dashboard');

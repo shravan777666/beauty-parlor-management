@@ -1,6 +1,5 @@
 import { authenticateToken } from './auth.js';
 import User from '../models/User.js';
-import Staff from '../models/Staff.js';
 
 // Auth and role guards
 export const requireAuth = (req, res, next) => {
@@ -25,7 +24,7 @@ export const requireStaff = (req, res, next) => {
       if (!user || user.type !== 'staff') {
         return res.status(403).json({ success: false, message: 'Staff access required' });
       }
-      // Attach authenticated user; controllers may fetch or create Staff as needed
+      // attach fresh user record
       req.currentUser = user;
       next();
     } catch (error) {

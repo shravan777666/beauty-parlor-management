@@ -63,15 +63,24 @@ const Home = () => {
 
             <div className="flex items-center space-x-4">
               {user ? (
-                <Link to="/dashboard" className="btn btn-primary">
-                  Go to Dashboard
+                <Link 
+                  to="/register" 
+                  className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
+                >
+                  Get Started
                 </Link>
               ) : (
                 <>
-                  <Link to="/login" className="btn btn-outline">
+                  <Link 
+                    to="/login" 
+                    className="inline-flex items-center px-4 py-2 border border-blue-600 text-sm font-medium rounded-md text-blue-600 bg-white hover:bg-gray-50"
+                  >
                     Sign In
                   </Link>
-                  <Link to="/register" className="btn btn-primary">
+                  <Link 
+                    to="/register" 
+                    className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
+                  >
                     Get Started
                   </Link>
                 </>

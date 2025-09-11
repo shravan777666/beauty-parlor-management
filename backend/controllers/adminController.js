@@ -232,6 +232,59 @@ export const getAllAppointments = asyncHandler(async (req, res) => {
   });
 });
 
+// Get pending salon approvals
+export const getPendingSalons = asyncHandler(async (req, res) => {
+  const pendingSalons = await Salon.find({
+    setupCompleted: true,
+    approvalStatus: 'pending'
+  }).select('-password');
+
+  return successResponse(res, { salons: pendingSalons }, 'Pending salons retrieved successfully');
+});
+
+// Approve salon
+export const approveSalon = asyncHandler(async (req, res) => {
+  const { salonId } = req.params;
+
+  const salon = await Salon.findById(salonId);
+  if (!salon) {
+    return errorResponse(res, 'Salon not found', 404);
+  }
+
+  salon.approvalStatus = 'approved';
+  salon.isVerified = true;
+  await salon.save();
+
+  // You might want to send an email notification here
+  // await sendApprovalEmail(salon.email);
+
+  return successResponse(res, salon, 'Salon approved successfully');
+});
+
+// Reject salon
+export const rejectSalon = asyncHandler(async (req, res) => {
+  const { salonId } = req.params;
+  const { reason } = req.body;
+
+  if (!reason) {
+    return errorResponse(res, 'Rejection reason is required', 400);
+  }
+
+  const salon = await Salon.findById(salonId);
+  if (!salon) {
+    return errorResponse(res, 'Salon not found', 404);
+  }
+
+  salon.approvalStatus = 'rejected';
+  salon.rejectionReason = reason;
+  await salon.save();
+
+  // You might want to send an email notification here
+  // await sendRejectionEmail(salon.email, reason);
+
+  return successResponse(res, salon, 'Salon rejected successfully');
+});
+
 export default {
   getDashboardStats,
   getAllSalons,
@@ -239,5 +292,8 @@ export default {
   deleteSalon,
   getAllStaff,
   getAllCustomers,
-  getAllAppointments
+  getAllAppointments,
+  getPendingSalons,
+  approveSalon,
+  rejectSalon
 };

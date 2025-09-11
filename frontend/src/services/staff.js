@@ -11,14 +11,8 @@ export const staffService = {
     return response.data;
   },
 
-  async setup(payload) {
-    // payload should include: contactNumber, skills (array), experience, availability, specialization, dateOfBirth, gender
-    const response = await api.post('/staff/setup', payload);
-    return response.data;
-  },
-
-  async getDashboard() {
-    const response = await api.get('/staff/dashboard');
+  async setup(profileData) {
+    const response = await api.post('/staff/setup', profileData);
     return response.data;
   },
 };

@@ -11,10 +11,16 @@ const ForgotPassword = React.lazy(() => import('./pages/auth/ForgotPassword'))
 
 // Admin Pages
 const AdminDashboard = React.lazy(() => import('./pages/admin/AdminDashboard'))
+const ManageSalons = React.lazy(() => import('./pages/admin/ManageSalons'))
+const ManageStaff = React.lazy(() => import('./pages/admin/ManageStaff'))
+const ManageCustomers = React.lazy(() => import('./pages/admin/ManageCustomers'))
+const ManageAppointments = React.lazy(() => import('./pages/admin/ManageAppointments'))
+const PendingApprovals = React.lazy(() => import('./pages/admin/PendingApprovals'))
 
 // Salon Pages
 const SalonDashboard = React.lazy(() => import('./pages/salon/SalonDashboard'))
 const SalonSetup = React.lazy(() => import('./pages/salon/SalonSetup'))
+const WaitingApproval = React.lazy(() => import('./pages/salon/WaitingApproval'))
 
 // Staff Pages
 const StaffDashboard = React.lazy(() => import('./pages/staff/StaffDashboard'))
@@ -29,6 +35,7 @@ const SalonDetails = React.lazy(() => import('./pages/customer/SalonDetails'))
 const About = React.lazy(() => import('./pages/common/About'))
 const Contact = React.lazy(() => import('./pages/common/Contact'))
 const NotFound = React.lazy(() => import('./pages/common/NotFound'))
+const Unauthorized = React.lazy(() => import('./pages/common/Unauthorized'))
 
 // Protected Route Component
 const ProtectedRoute = ({ children, allowedRoles = [] }) => {
@@ -50,16 +57,13 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
 }
 
 const Root = () => {
-  const { user, loading } = useAuth()
+  const { loading } = useAuth()
 
   if (loading) {
     return <LoadingSpinner />
   }
 
-  if (user) {
-    return <DashboardRedirect />
-  }
-
+  // Always show Home page at root URL
   return <Home />
 }
 
@@ -71,7 +75,6 @@ const DashboardRedirect = () => {
     return <Navigate to="/login" replace />
   }
 
-  // Redirect based on user type and setup completion
   switch (user.type) {
     case 'admin':
       return <Navigate to="/admin/dashboard" replace />
@@ -98,6 +101,11 @@ const SetupRequiredRoute = ({ children, setupPath }) => {
     return <Navigate to={setupPath} replace />
   }
 
+  // For salon users, check approval status
+  if (user.type === 'salon' && user.approvalStatus !== 'approved') {
+    return <Navigate to="/salon/waiting-approval" replace />
+  }
+
   return children
 }
 
@@ -115,16 +123,24 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/unauthorized" element={<Unauthorized />} />
 
           {/* Dashboard Redirect */}
           <Route path="/dashboard" element={<DashboardRedirect />} />
 
           {/* Admin Routes */}
           <Route
-            path="/admin/dashboard"
+            path="/admin/*"
             element={
               <ProtectedRoute allowedRoles={['admin']}>
-                <AdminDashboard />
+                <Routes>
+                  <Route path="dashboard" element={<AdminDashboard />} />
+                  <Route path="salons" element={<ManageSalons />} />
+                  <Route path="pending-approvals" element={<PendingApprovals />} />
+                  <Route path="staff" element={<ManageStaff />} />
+                  <Route path="customers" element={<ManageCustomers />} />
+                  <Route path="appointments" element={<ManageAppointments />} />
+                </Routes>
               </ProtectedRoute>
             }
           />
@@ -135,6 +151,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['salon']}>
                 <SalonSetup />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/salon/waiting-approval"
+            element={
+              <ProtectedRoute allowedRoles={['salon']}>
+                <WaitingApproval />
               </ProtectedRoute>
             }
           />
@@ -151,20 +175,13 @@ function App() {
 
           {/* Staff Routes */}
           <Route
-            path="/staff/setup"
+            path="/staff/*"
             element={
               <ProtectedRoute allowedRoles={['staff']}>
-                <StaffSetup />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/staff/dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['staff']}>
-                <SetupRequiredRoute setupPath="/staff/setup">
-                  <StaffDashboard />
-                </SetupRequiredRoute>
+                <Routes>
+                  <Route path="dashboard" element={<StaffDashboard />} />
+                  <Route path="setup" element={<StaffSetup />} />
+                </Routes>
               </ProtectedRoute>
             }
           />

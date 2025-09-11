@@ -3,19 +3,32 @@ import bcrypt from 'bcryptjs';
 
 const SalonSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    ownerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    salonName: {
+      type: String,
+      required: true
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true
+    },
     password: { type: String, required: true },
     role: { type: String, default: 'salon' },
     phone: { type: String },
     gender: { type: String, enum: ['Male', 'Female', 'Other'] },
     address: { type: String },
     experience: { type: Number },
-    salonName: { type: String },
     salonAddress: { 
       type: mongoose.Schema.Types.Mixed // Can be string or object
     },
-    contactNumber: { type: String },
+    contactNumber: { type: String, required: true },
     businessHours: {
       openTime: { type: String },
       closeTime: { type: String },
@@ -27,8 +40,17 @@ const SalonSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true },
     isVerified: { type: Boolean, default: false },
     setupCompleted: { type: Boolean, default: false },
-    staff: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Staff' }],
-    services: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Service' }],
+    approvalStatus: { 
+      type: String, 
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'pending'
+    },
+    rejectionReason: { type: String },
+    documents: {
+      businessLicense: { type: String, required: true },
+      salonImages: [{ type: String }],
+      salonLogo: { type: String }
+    }
   },
   { timestamps: true }
 );

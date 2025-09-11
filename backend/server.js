@@ -24,6 +24,11 @@ dotenv.config();
 // Create Express app
 const app = express();
 
+app.use((req, res, next) => {
+  console.log(`Request received: ${req.method} ${req.url}`);
+  next();
+});
+
 // Connect to MongoDB
 connectDB();
 
@@ -119,6 +124,20 @@ if (process.env.NODE_ENV === 'development') {
 // Passport middleware
 app.use(passport.initialize());
 
+// Middleware
+app.use(express.json());
+app.use(morgan('dev'));
+
+// Error handling middleware
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({
+    success: false,
+    message: 'Something went wrong!',
+    error: err.message
+  });
+});
+
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.status(200).json({
@@ -140,6 +159,7 @@ app.get('/', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/salon', salonRoutes);
+console.log('staffRoutes object:', staffRoutes);
 app.use('/api/staff', staffRoutes);
 app.use('/api/customer', customerRoutes);
 app.use('/api/service', serviceRoutes);
